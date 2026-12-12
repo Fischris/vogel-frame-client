@@ -7,6 +7,8 @@ from PIL import Image
 
 log = logging.getLogger(__name__)
 
+MAX_IMAGE_DIMENSION = 4096
+
 
 class InkyDisplayAdapter:
     def __init__(self, rotate_180: bool = False) -> None:
@@ -23,6 +25,14 @@ class InkyDisplayAdapter:
     def render_png(self, png_bytes: bytes) -> tuple[float, str]:
         t0 = time.monotonic()
         with Image.open(io.BytesIO(png_bytes)) as raw_img:
+            if (
+                raw_img.width > MAX_IMAGE_DIMENSION
+                or raw_img.height > MAX_IMAGE_DIMENSION
+            ):
+                raise ValueError(
+                    f"Bildabmessungen außerhalb des Limits: {raw_img.size}"
+                )
+
             raw_img.load()
             img: Image.Image = raw_img
 

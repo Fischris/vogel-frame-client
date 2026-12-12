@@ -1,5 +1,4 @@
-from dataclasses import dataclass
-import os
+from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -7,7 +6,7 @@ from urllib.parse import urlparse
 @dataclass(frozen=True, slots=True)
 class ClientConfig:
     frame_url: str
-    api_token: str
+    api_token: str = field(repr=False)
     poll_interval_seconds: int
     request_timeout_seconds: int
     rotate_180: bool
