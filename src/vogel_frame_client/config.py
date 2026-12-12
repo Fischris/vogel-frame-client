@@ -1,11 +1,12 @@
 from dataclasses import dataclass, field
+import os
 from pathlib import Path
 from urllib.parse import urlparse
 
 
 @dataclass(frozen=True, slots=True)
 class ClientConfig:
-    frame_url: str
+    frame_url: str = field(repr=False)
     api_token: str = field(repr=False)
     poll_interval_seconds: int
     request_timeout_seconds: int
@@ -16,18 +17,28 @@ class ClientConfig:
     @classmethod
     def from_env(cls) -> "ClientConfig":
         frame_url = _require_env("FRAME_URL")
-        parsed = urlparse(frame_url)
-        if parsed.scheme != "https" or not parsed.netloc:
-            raise ValueError(
-                f"FRAME_URL muss eine gültige https://-URL sein (erhalten: '{frame_url}')."
-            )
+        try:
+            parsed = urlparse(frame_url)
+        except ValueError as exc:
+            raise ValueError("FRAME_URL muss eine gültige https://-URL sein.") from exc
+        if parsed.scheme != "https" or not parsed.hostname:
+            raise ValueError("FRAME_URL muss eine gültige https://-URL sein.")
+        try:
+            parsed.port
+        except ValueError as exc:
+            raise ValueError("FRAME_URL enthält einen ungültigen Port.") from exc
 
         api_token = _require_env("API_TOKEN")
         poll_interval = max(10, _parse_int("POLL_INTERVAL_SECONDS", default=60))
         timeout = max(5, _parse_int("REQUEST_TIMEOUT_SECONDS", default=20))
         rotate_180 = _parse_bool("ROTATE_180", default=False)
         force_on_start = _parse_bool("FORCE_REFRESH_ON_START", default=False)
-        data_dir = Path(os.getenv("DATA_DIR", "/data"))
+        data_dir = Path(os.getenv("DATA_DIR", "/data")).resolve()
+        if not any(
+            data_dir == writable_root or writable_root in data_dir.parents
+            for writable_root in (Path("/data"), Path("/tmp"))
+        ):
+            raise ValueError("DATA_DIR muss unter /data oder /tmp liegen.")
 
         return cls(
             frame_url=frame_url,
@@ -61,4 +72,8 @@ def _parse_bool(name: str, default: bool) -> bool:
     raw = os.getenv(name, "").strip().lower()
     if not raw:
         return default
-    return raw in ("1", "true", "yes", "on")
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    raise ValueError(f"Umgebungsvariable '{name}' muss ein boolescher Wert sein.")

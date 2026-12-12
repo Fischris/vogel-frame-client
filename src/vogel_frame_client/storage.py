@@ -10,17 +10,27 @@ class EtagStore:
         self._path = path
 
     def load(self) -> str | None:
-        if not self._path.exists():
-            return None
         try:
+            if not self._path.exists():
+                return None
             value = self._path.read_text(encoding="utf-8").strip()
             return value or None
         except OSError as exc:
-            log.warning("Konnte ETag nicht lesen (%s) – starte ohne Cache.", exc)
+            log.warning(
+                "Konnte ETag nicht lesen (%s) – starte ohne Cache.",
+                type(exc).__name__,
+            )
             return None
 
     def save(self, etag: str) -> None:
-        self._path.parent.mkdir(parents=True, exist_ok=True)
         tmp_path = self._path.with_suffix(".tmp")
-        tmp_path.write_text(etag, encoding="utf-8")
-        os.replace(tmp_path, self._path)
+        try:
+            self._path.parent.mkdir(parents=True, exist_ok=True)
+            tmp_path.write_text(etag, encoding="utf-8")
+            os.replace(tmp_path, self._path)
+        except OSError as exc:
+            log.warning("Konnte ETag nicht speichern (%s).", type(exc).__name__)
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                log.debug("Temporäre ETag-Datei konnte nicht entfernt werden.")

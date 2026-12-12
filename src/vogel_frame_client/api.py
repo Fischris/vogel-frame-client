@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from enum import Enum, auto
+import http.client
 import logging
 import ssl
 import urllib.error
@@ -47,16 +48,19 @@ class FrameApiClient:
         if current_etag:
             headers["If-None-Match"] = current_etag
 
-        req = urllib.request.Request(self._url, headers=headers, method="GET")
         try:
+            req = urllib.request.Request(self._url, headers=headers, method="GET")
             with self._opener.open(req, timeout=self._timeout) as resp:
                 content_type = resp.headers.get("Content-Type", "")
-                if "image/png" not in content_type.lower():
+                media_type = content_type.split(";", maxsplit=1)[0].strip().lower()
+                if media_type != "image/png":
                     raise ValueError(f"Unerwarteter Content-Type: {content_type}")
 
                 data = resp.read(MAX_RESPONSE_BYTES + 1)
                 if len(data) > MAX_RESPONSE_BYTES:
                     raise ValueError("Antwort überschreitet 5-MB-Limit.")
+                if not data:
+                    raise ValueError("Leere Bildantwort.")
 
                 raw_etag = resp.headers.get("ETag")
                 new_etag = raw_etag.strip() if raw_etag else None
@@ -67,12 +71,18 @@ class FrameApiClient:
             if 300 <= exc.code < 400:
                 log.warning("Unerwarteter HTTP-%s-Redirect blockiert.", exc.code)
             elif exc.code == 401:
-                log.error("HTTP 401 Unauthorized – API_TOKEN auf dem Pi prüfen!")
+                log.error("HTTP 401 Unauthorized – API-Zugangsdaten prüfen.")
             elif exc.code == 503:
                 log.warning("HTTP 503 – Server hat noch keinen Frame bereit.")
             else:
                 log.warning("HTTP %s beim Abruf vom Server.", exc.code)
             return FetchResult(FetchStatus.ERROR, etag=current_etag)
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
-            log.warning("Abruf fehlgeschlagen: %s", exc)
+        except (
+            urllib.error.URLError,
+            http.client.HTTPException,
+            TimeoutError,
+            OSError,
+            ValueError,
+        ) as exc:
+            log.warning("Abruf fehlgeschlagen (%s).", type(exc).__name__)
             return FetchResult(FetchStatus.ERROR, etag=current_etag)

@@ -2,7 +2,6 @@ import io
 import logging
 import time
 
-from inky.auto import auto
 from PIL import Image
 
 log = logging.getLogger(__name__)
@@ -12,6 +11,8 @@ MAX_IMAGE_DIMENSION = 4096
 
 class InkyDisplayAdapter:
     def __init__(self, rotate_180: bool = False) -> None:
+        from inky.auto import auto
+
         self._rotate_180 = rotate_180
         self._display = auto(ask_user=False)
         log.info(
@@ -25,6 +26,8 @@ class InkyDisplayAdapter:
     def render_png(self, png_bytes: bytes) -> tuple[float, str]:
         t0 = time.monotonic()
         with Image.open(io.BytesIO(png_bytes)) as raw_img:
+            if raw_img.format != "PNG":
+                raise ValueError("Die Antwort enthält kein PNG-Bild.")
             if (
                 raw_img.width > MAX_IMAGE_DIMENSION
                 or raw_img.height > MAX_IMAGE_DIMENSION

@@ -44,7 +44,7 @@ def main() -> None:
 
     last_etag = None if config.force_refresh_on_start else store.load()
     if last_etag:
-        log.info("Gespeicherten ETag geladen: %s", last_etag)
+        log.info("Gespeicherten ETag geladen.")
 
     while not stop_event.is_set():
         result = api.fetch(last_etag)
@@ -53,17 +53,24 @@ def main() -> None:
             try:
                 elapsed, mode = display.render_png(result.image_bytes)
                 log.info(
-                    "Display aktualisiert in %.1f s (Modus=%s, %d KB, ETag=%s)",
+                    "Display aktualisiert in %.1f s (Modus=%s, %d KB, ETag vorhanden=%s)",
                     elapsed,
                     mode,
                     len(result.image_bytes) // 1024,
-                    result.etag or "-",
+                    bool(result.etag),
                 )
                 if result.etag:
                     last_etag = result.etag
                     store.save(result.etag)
             except Exception as exc:
-                log.error("Fehler beim Anzeigen des Frames: %s", exc, exc_info=True)
+                error_message = str(exc)
+                if config.api_token:
+                    error_message = error_message.replace(config.api_token, "[REDACTED]")
+                log.error(
+                    "Fehler beim Anzeigen des Frames (%s): %s",
+                    type(exc).__name__,
+                    error_message,
+                )
         elif result.status is FetchStatus.NOT_MODIFIED:
             log.debug("304 Not Modified.")
 
